@@ -19,6 +19,8 @@ Tooling that makes coding agents work the same way in any repository. It install
 
 Everything deterministic is a script. The agent only does what needs judgment.
 
+Every command, script, hook and setting is listed in the [command reference](docs/commands.md).
+
 ## Install
 
 1. Open an agent in this folder and run `/setup-agents <path-to-repo>`. It asks what is specific to the project (areas, verification commands, migrations, architecture doc, feature list), then installs and checks.
