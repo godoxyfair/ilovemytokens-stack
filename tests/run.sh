@@ -160,4 +160,18 @@ git config core.hooksPath client/.husky/_
 expect "doctor passes for two JS areas" "$KIT/install.sh" doctor "$M"
 cd "$R"
 
+# a branch with more than 40 commits ahead of its base must not trip pipefail (SIGPIPE from head)
+G="$T/long"; mkdir -p "$G" && cd "$G"
+git init -q -b main . && git config user.email t@t && git config user.name Tester
+echo '<project/>' >pom.xml && git add -A && git commit -qm base && git branch origin/main 2>/dev/null; git update-ref refs/remotes/origin/main HEAD
+for i in $(seq 1 45); do echo "$i" >f$i.txt; done; git add -A && git commit -qm many
+for i in $(seq 1 45); do echo "x$i" >>g$i.txt; git add g$i.txt; git commit -qm "c$i"; done
+for i in $(seq 1 50); do echo u >u$i.txt; done
+"$KIT/install.sh" detect "$G" >/dev/null
+jq '.contextGuard.limit = 1000' .agents/answers.json >a.tmp && mv a.tmp .agents/answers.json
+"$KIT/install.sh" apply "$G" >/dev/null
+expect "git-context.sh survives 40+ commits and 40+ changed files" .agents/scripts/git-context.sh
+expect "doctor passes on a long branch" "$KIT/install.sh" doctor "$G"
+cd "$R"
+
 [ "$fails" = 0 ] && echo "all tests passed" || { echo "$fails test(s) failed"; exit 1; }

@@ -47,7 +47,7 @@ save)
 			fi
 		fi
 		echo "- uncommitted:"
-		porcelain=$(git status --short | head -30)
+		porcelain=$(git status --short | head -30 || true)
 		if [ -n "$porcelain" ]; then printf '%s\n' "$porcelain" | sed 's/^/  - /'; else echo "  - none"; fi
 		echo "- task log: .agents/logs/$task/log.tsv"
 		echo
@@ -69,9 +69,9 @@ show)
 	if [ -n "$saved" ] && git rev-parse --verify --quiet "$saved^{commit}" >/dev/null; then
 		echo
 		echo "## git since the handoff"
-		since=$(git log --oneline "$saved"..HEAD | head -20)
+		since=$(git log --oneline "$saved"..HEAD | head -20 || true)
 		[ -n "$since" ] && printf '%s\n' "$since" || echo "no new commits"
-		now=$(git status --short | head -20)
+		now=$(git status --short | head -20 || true)
 		[ -z "$now" ] || { echo "uncommitted now:"; printf '%s\n' "$now" | sed 's/^/  /'; }
 	fi
 	;;

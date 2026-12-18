@@ -24,13 +24,13 @@ echo "## task: $task"
 echo "branch: $(git rev-parse --abbrev-ref HEAD)   base: $base"
 echo
 echo "## commits ahead of base"
-git log --oneline "$base"..HEAD | head -30
+git log --oneline "$base"..HEAD | head -30 || true
 echo
 echo "## changed files vs base (committed)"
 git diff --stat "$base"...HEAD | tail -40
 echo
 echo "## uncommitted"
-git status --short | head -40
+git status --short | head -40 || true
 echo
 if [ -n "$MIGRATIONS_PATH" ]; then
 	echo "## migrations changed vs base"

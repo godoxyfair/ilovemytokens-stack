@@ -73,7 +73,7 @@ For each Node area with `lintTooling` not set to `false`, `apply` adds what is m
 - The scripts `lint`, `format`, `format:check`, `prepare` and `verify` in `package.json`. `verify` chains `format:check`, `lint`, and `typecheck` and `test` when they exist.
 - The dev dependencies `eslint`, `@eslint/js`, `prettier` and `husky`.
 
-Then run `npm install` and `npm run format` in the area. `apply` does not run them.
+Then run `install` and `run format` with the area's package manager (`npm`, `yarn` or `pnpm`, read from its lock file). `apply` does not run them.
 
 For Java, Go and Python areas, and for Node areas with `lintTooling: false`, `apply` installs `git-pre-commit.sh` instead. It goes into the husky hook when one exists, else into `.git/hooks/pre-commit`. A hook it did not write is never replaced: the installer prints the line to add.
 

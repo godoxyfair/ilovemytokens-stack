@@ -23,7 +23,7 @@ Install https://github.com/godoxyfair/ilovemytokens-stack into this repo.
 
 The agent clones the kit outside your project, then follows `commands/setup-agents.md` from it. It names what it found (one project or several areas, and the verification command of each) and asks: **step by step, or just do it?**
 
-- **Just do it.** No more questions. It takes the detected defaults, fills every gap (architecture doc stubs, feature table, context limit), installs everything, runs `npm install && npm run format` for Node areas, and lists every value it chose so you can change it.
+- **Just do it.** No more questions. It takes the detected defaults, fills every gap (architecture doc stubs, feature table, context limit), installs everything, installs packages and runs the formatter for JavaScript areas, with the package manager it finds (npm, yarn or pnpm), and lists every value it chose so you can change it.
 - **Step by step.** It shows what it detected and asks you, one section at a time: agents, areas, verification commands, migrations, architecture docs, feature list, instruction file, Figma, context limit, logs and lint tooling. It previews the files and installs after your yes.
 
 Both modes run `doctor` and leave the changes uncommitted.
@@ -43,7 +43,7 @@ git clone https://github.com/godoxyfair/ilovemytokens-stack "${TMPDIR:-/tmp}/ilo
 Then do these steps. `doctor` reports a failure until you finish steps 1 and 2:
 
 1. Set `CONTEXT_LIMIT` in `<your repo>/.agents/config.env` if `doctor` asks for it.
-2. For a JavaScript area, run `npm install && npm run format` once. `apply` adds eslint, prettier and a husky pre-commit there, and does not run npm.
+2. For a JavaScript area, run `install` and `run format` once with your package manager (`npm install && npm run format`, or the `yarn` or `pnpm` equivalent). If `npm install` fails with `ERESOLVE`, use `npm install --legacy-peer-deps`. `apply` adds eslint, prettier and a husky pre-commit there, and does not run npm.
 3. Commit `.agents/`, `AGENTS.md` and the tool folders.
 4. Open your agent in the repo. You see the welcome.
 

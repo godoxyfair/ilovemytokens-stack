@@ -49,7 +49,7 @@ for p in "${paths[@]}"; do echo "  $p"; done
 echo "docs: $docs"
 echo
 
-first=$(git log --diff-filter=A --reverse --format='%an|%as' -- "${paths[@]}" 2>/dev/null | head -1)
+first=$(git log --diff-filter=A --reverse --format='%an|%as' -- "${paths[@]}" 2>/dev/null | head -1 || true)
 if [ -z "$first" ]; then
 	echo "git: no history for these paths yet"
 	exit 0

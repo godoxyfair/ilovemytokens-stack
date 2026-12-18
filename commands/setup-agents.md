@@ -51,7 +51,7 @@ Take every detected default. Fill each gap yourself, so nothing is skipped:
 - **Figma.** Leave `figma` off. **Logs.** Leave `ignoreLogs` off.
 - **Agents, instruction file.** Keep the detected ones.
 
-Then run `apply` without the preview, run `npm install && npm run format` in each Node area with lint tooling, fill the feature table as in section 5 without asking, then do sections 6 and 7. In the report, list every value you chose without asking, so the user can change it in `answers.json` and run `<kit>/install.sh update <repo>`.
+Then run `apply` without the preview, run `<pm> install && <pm> run format` in each Node area with lint tooling (`<pm>` as in section 6), fill the feature table as in section 5 without asking, then do sections 6 and 7. In the report, list every value you chose without asking, so the user can change it in `answers.json` and run `<kit>/install.sh update <repo>`.
 
 ## 4. Preview and install (step by step)
 
@@ -70,7 +70,7 @@ Show the draft. Ask what to remove, rename or add. Write only what the user conf
 
 ## 6. Check
 
-For each Node area with lint tooling, ask whether to run `npm install && npm run format` there now. The first `npm run verify` fails on unformatted code until `format` has run. Run it only after a yes.
+For each Node area with lint tooling, ask whether to run `<pm> install && <pm> run format` there now. `<pm>` is the project's package manager: `yarn` when `yarn.lock` is the newer lock file, `pnpm` for `pnpm-lock.yaml` alone, else `npm`. The project's own `CLAUDE.md` or README names it too. If `npm install` fails with `ERESOLVE` (a peer dependency conflict that exists before the kit), run it again as `npm install --legacy-peer-deps`. The first `npm run verify` fails on unformatted code until `format` has run. Run it only after a yes.
 
 Run `<kit>/install.sh doctor <repo>`. Then in the repo run `.agents/scripts/welcome.sh` and `.agents/scripts/feature.sh <one key>`. Show both outputs.
 

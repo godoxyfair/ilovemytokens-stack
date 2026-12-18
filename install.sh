@@ -60,6 +60,17 @@ stack_of() {
 	fi
 }
 
+# A TypeScript project: tsconfig.json and typescript in package.json.
+ts_project() { [ -f "$1/tsconfig.json" ] && jq -e '((.devDependencies // {}) + (.dependencies // {})) | has("typescript")' "$1/package.json" >/dev/null 2>&1; }
+
+# Package manager of a JS folder, from its lock files: pnpm, yarn (alone or newer than package-lock.json), else npm.
+pm_of() {
+	local d="$1"
+	if [ -f "$d/pnpm-lock.yaml" ] && [ ! -f "$d/package-lock.json" ]; then echo pnpm
+	elif [ -f "$d/yarn.lock" ] && { [ ! -f "$d/package-lock.json" ] || [ "$d/yarn.lock" -nt "$d/package-lock.json" ]; }; then echo yarn
+	else echo npm; fi
+}
+
 # Verification steps ("name=command;..."), run in the area folder. $2 = check mode (no file changes).
 steps_for() {
 	local d="$1" check="${2:-0}" st s out=""
@@ -74,7 +85,11 @@ steps_for() {
 			has format && out="format=npm run format"
 		fi
 		for s in lint typecheck test; do has "$s" && out="${out:+$out;}$s=npm run $s"; done
-		if ! has typecheck && has build; then out="${out:+$out;}build=npm run build"; fi
+		if ! has typecheck && ts_project "$d"; then
+			out="${out:+$out;}typecheck=npx tsc --noEmit"
+		elif ! has typecheck && has build; then
+			out="${out:+$out;}build=npm run build"
+		fi
 		# nothing usable yet: the install adds a verify script (lint tooling), so point at it
 		[ -n "$out" ] || out="verify=npm run verify"
 		;;
@@ -505,21 +520,25 @@ ensure_js_tooling() {
 
 	if [ "$DRY" = 1 ]; then say "would add eslint, prettier, husky and the verify script to $path/package.json"; return; fi
 	tmp=$(mktemp)
-	jq --arg prep "$prepare" --argjson owner "$is_owner" '
+	local ts=false; ts_project "$d" && ts=true
+	jq --arg prep "$prepare" --argjson owner "$is_owner" --argjson ts "$ts" '
 		def real($s): ((.scripts[$s] // "") | . != "" and (contains("no test specified") | not));
-		.scripts = ({lint: "eslint .", format: "prettier --write .", "format:check": "prettier --check ."} + (.scripts // {}))
+		def missing($defaults; $have): $defaults | with_entries(select(.key | in($have) | not));
+		.scripts = ((.scripts // {}) as $e | $e + missing({lint: "eslint .", format: "prettier --write .", "format:check": "prettier --check ."}; $e))
+		| (if $ts and (.scripts.typecheck // "") == "" then .scripts.typecheck = "tsc --noEmit" else . end)
 		| (if $owner == 1 then .scripts.prepare = (if (.scripts.prepare // "") == "" or .scripts.prepare == "husky" then $prep else .scripts.prepare end) else . end)
 		| .scripts.verify //= (["npm run format:check", "npm run lint"]
 			+ (if real("typecheck") then ["npm run typecheck"] else [] end)
 			+ (if real("test") then ["npm run test"] else [] end) | join(" && "))
-		| .devDependencies = ({"@eslint/js": "^9", eslint: "^9", globals: "^15", prettier: "^3"} + (if $owner == 1 then {husky: "^9"} else {} end) + (.devDependencies // {}))' "$pj" >"$tmp" \
+		| .devDependencies = ((.devDependencies // {}) as $e | $e + missing({"@eslint/js": "^9", eslint: "^9", globals: "^15", prettier: "^3"} + (if $owner == 1 then {husky: "^9"} else {} end); $e) | to_entries | sort_by(.key) | from_entries)' "$pj" >"$tmp" \
 		|| { rm -f "$tmp"; die "cannot update $pj"; }
 	if cmp -s "$tmp" "$pj"; then rm -f "$tmp"; else cat "$tmp" >"$pj"; rm -f "$tmp"; added="$added package.json"; fi
 	if [ "$is_owner" = 1 ]; then
 		jq -e '.scripts.prepare | contains("husky")' "$pj" >/dev/null 2>&1 \
 			|| say "warning: $path/package.json has its own prepare script without husky. Add '$prepare' to it."
 	fi
-	[ -z "$added" ] || say "js tooling in $path:$added. Run: (cd $path && npm install && npm run format)"
+	local pm; pm=$(pm_of "$d")
+	[ -z "$added" ] || say "js tooling in $path:$added. Run: (cd $path && $pm install && $pm run format)"
 }
 
 # Run .agents/hooks/git-pre-commit.sh on commit. Goes into an existing husky hook (husky owns
