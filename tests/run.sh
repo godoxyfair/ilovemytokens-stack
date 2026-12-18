@@ -53,6 +53,7 @@ expect "verify script chains the existing scripts" jq -e '.scripts.verify == "np
 expect "existing lint script kept" jq -e '.scripts.lint == "echo lint" and .scripts.prepare == "cd .. && husky frontend/.husky"' frontend/package.json
 expect "dev dependencies added" jq -e '.devDependencies | has("eslint") and has("prettier") and has("husky")' frontend/package.json
 expect_not "backend gets no js tooling" test -e backend/.husky
+expect "monorepo: frontend husky hook also runs the kit hook for the backend" grep -qF 'git-pre-commit.sh' frontend/.husky/pre-commit
 expect_not "doctor fails until npm install activates husky" "$KIT/install.sh" doctor "$R"
 git config core.hooksPath frontend/.husky/_   # what `npm install` does through the prepare script
 cp frontend/package.json p.tmp; "$KIT/install.sh" apply "$R" >/dev/null
@@ -119,6 +120,23 @@ expect "root hook runs verify without cd" grep -qx 'npm run verify' .husky/pre-c
 expect "root prepare is plain husky" jq -e '.scripts.prepare == "husky" and (.scripts.verify | contains("npm run lint"))' package.json
 git config core.hooksPath .husky/_
 expect "doctor passes for a root project" "$KIT/install.sh" doctor "$S"
+cd "$R"
+
+# backend-only repo: plain git hook, blocks a commit when verify fails
+B="$T/api"; mkdir -p "$B" && cd "$B"
+git init -q . && git config user.email t@t && git config user.name Tester
+echo '<project/>' >pom.xml
+git add -A && git commit -qm init
+"$KIT/install.sh" detect "$B" >/dev/null
+jq '.areas[0].verify = "build=test ! -e BREAK" | .areas[0].verifyCheck = "" | .contextGuard.limit = 1000' .agents/answers.json >a.tmp && mv a.tmp .agents/answers.json
+"$KIT/install.sh" apply "$B" >/dev/null
+expect "backend-only: git pre-commit hook installed" test -x .git/hooks/pre-commit
+expect_not "backend-only: no husky" test -e .husky
+echo x >f.txt; git add f.txt
+expect "backend-only: commit passes when verify passes" git commit -qm ok
+touch BREAK; echo y >f.txt; git add f.txt
+expect_not "backend-only: commit blocked when verify fails" git commit -qm no
+expect "backend-only: doctor passes" "$KIT/install.sh" doctor "$B"
 cd "$R"
 
 [ "$fails" = 0 ] && echo "all tests passed" || { echo "$fails test(s) failed"; exit 1; }

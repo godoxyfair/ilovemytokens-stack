@@ -413,6 +413,11 @@ cmd_apply() {
 		ensure_js_tooling "$name" "$path"
 	done < <(jq -r '.areas[] | select(.stack == "node" and .lintTooling != false) | [.name, .path] | @tsv' "$answers")
 
+	# 10. git pre-commit for areas husky does not cover (non-Node stacks, or lintTooling off)
+	if [ "$(jq '[.areas[] | select(.stack != "node" or .lintTooling == false) | select((.verify // "") != "")] | length > 0' "$answers")" = true ]; then
+		ensure_git_hook "$answers"
+	fi
+
 	say "done. Next: fill .agents/features.md (run /setup-agents), then: $KIT/install.sh doctor $REPO"
 }
 
@@ -497,6 +502,27 @@ ensure_js_tooling() {
 	[ -z "$added" ] || say "js tooling in $path:$added. Run: (cd $path && npm install && npm run format)"
 }
 
+# Run .agents/hooks/git-pre-commit.sh on commit. Goes into an existing husky hook (husky owns
+# core.hooksPath), else into .git/hooks/pre-commit. Never replaces a hook it did not write.
+ensure_git_hook() {
+	local answers="$1" line='"$(git rev-parse --show-toplevel)/.agents/hooks/git-pre-commit.sh" || exit 1' path f hooks_dir
+	local found=0
+	while read -r path; do
+		f="$REPO/$path/.husky/pre-commit"
+		[ -f "$f" ] || continue
+		found=1
+		grep -qF 'git-pre-commit.sh' "$f" || { [ "$DRY" = 1 ] && say "would add the git hook to: $f" || printf '%s\n' "$line" >>"$f"; }
+	done < <(jq -r '.areas[] | select(.stack == "node" and .lintTooling != false) | .path' "$answers")
+	[ "$found" = 0 ] || return 0
+	hooks_dir=$(git -C "$REPO" rev-parse --path-format=absolute --git-path hooks)
+	f="$hooks_dir/pre-commit"
+	if [ -f "$f" ] && ! grep -qF 'git-pre-commit.sh' "$f"; then
+		say "warning: $f exists. Add this line to it: $line"; return 0
+	fi
+	printf '#!/usr/bin/env bash\n%s\n' "$line" | put "$f"
+	[ "$DRY" = 1 ] || chmod +x "$f"
+}
+
 # ---------- update / doctor ----------
 
 cmd_update() {
@@ -534,6 +560,9 @@ cmd_doctor() {
 			check "$jname: npm scripts verify and prepare" jq -e '.scripts.verify and .scripts.prepare' "$repo/$jpath/package.json"
 			check "$jname: husky is active (npm install ran)" bash -c "git -C '$repo' config core.hooksPath | grep -q husky"
 		done < <(jq -r '.areas[] | select(.stack == "node" and .lintTooling != false) | [.name, .path] | @tsv' "$A/answers.json")
+	fi
+	if [ -f "$A/answers.json" ] && [ "$(jq '[.areas[] | select(.stack != "node" or .lintTooling == false) | select((.verify // "") != "")] | length > 0' "$A/answers.json")" = true ]; then
+		check "git pre-commit runs the kit hook for non-husky areas" bash -c "cd '$repo' && grep -rqF git-pre-commit.sh \$(git rev-parse --git-path hooks)/pre-commit */.husky/pre-commit .husky/pre-commit 2>/dev/null"
 	fi
 	check "context guard limit is set (CONTEXT_LIMIT in config.env)" bash -c ". '$A/scripts/lib/config.sh'; [ -n \"\${CONTEXT_LIMIT:-}\" ]"
 	check "task-key.sh runs" "$A/scripts/task-key.sh"
