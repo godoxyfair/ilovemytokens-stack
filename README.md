@@ -13,12 +13,24 @@ Drop-in tooling for coding agents (Claude Code, OpenCode, Kiro). The agent stops
 
 ## Install in your project
 
-You need `git` and `jq`.
+### With your agent (recommended)
+
+Open your project in Claude Code, OpenCode or Kiro and send this message:
+
+```
+Install https://github.com/godoxyfair/ilovemytokens-stack into this repo.
+```
+
+The agent follows the steps of the manual install below. It clones the kit outside your project, runs `apply` and `doctor`, installs npm packages for Node areas, and asks you only for what it cannot detect, such as the context limit of your model.
+
+### By hand
+
+You need `git` and `jq`. Run from any folder:
 
 ```sh
-git clone https://github.com/godoxyfair/ilovemytokens-stack
-./ilovemytokens-stack/install.sh apply /path/to/your/repo
-./ilovemytokens-stack/install.sh doctor /path/to/your/repo
+git clone https://github.com/godoxyfair/ilovemytokens-stack "${TMPDIR:-/tmp}/ilovemytokens-stack"
+"${TMPDIR:-/tmp}/ilovemytokens-stack/install.sh" apply /path/to/your/repo
+"${TMPDIR:-/tmp}/ilovemytokens-stack/install.sh" doctor /path/to/your/repo
 ```
 
 `apply` detects your stack (Node, Maven, Gradle, Go, Python), your areas and your agents, and installs with those defaults. It never deletes a file and is safe to run again. Add `--dry-run` to see what it would do.
@@ -30,7 +42,9 @@ Then do these steps. `doctor` reports a failure until you finish steps 1 and 2:
 3. Commit `.agents/`, `AGENTS.md` and the tool folders.
 4. Open your agent in the repo. You see the welcome.
 
-Prefer to answer questions instead of taking defaults? Open an agent in this folder and run `/setup-agents /path/to/your/repo`. It asks about areas, verification commands, migrations, docs and features.
+### With questions instead of defaults
+
+Clone the kit, open an agent in its folder and run `/setup-agents /path/to/your/repo`. It asks about areas, verification commands, migrations, docs and features.
 
 Every command, script, hook and setting is in the [command reference](docs/commands.md).
 
