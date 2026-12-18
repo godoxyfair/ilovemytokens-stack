@@ -1,8 +1,40 @@
 # i-love-my-tokens-stack
 
-Tooling that makes coding agents work the same way in any repository. It installs commands, scripts and hooks for Claude Code, OpenCode (Lumen) and Kiro.
+Drop-in tooling for coding agents (Claude Code, OpenCode, Kiro). The agent stops re-reading your repo, checks its own work, and keeps its state between sessions.
 
-## What the agent gets
+## Why you want it
+
+- **Fewer tokens.** A session starts with a short welcome. Repo context loads on demand, not all at once.
+- **No broken handoffs to you.** When the agent stops, your lint and tests run on the areas it changed. A failure goes back to the agent, not to you.
+- **No broken commits.** A pre-commit hook runs the same checks: husky for Node, a plain git hook for Java, Go and Python.
+- **Work survives a full context.** `/handoff` saves the task state. `/resume` continues it in a new session. A guard warns you before the context fills.
+- **Fewer wrong guesses.** On a new task the agent offers to say first what it understood, its plan and its open questions.
+- **One setup for every agent and every repo layout.** Single project or monorepo.
+
+## Install in your project
+
+You need `git` and `jq`.
+
+```sh
+git clone https://github.com/godoxyfair/ilovemytokens-stack
+./ilovemytokens-stack/install.sh apply /path/to/your/repo
+./ilovemytokens-stack/install.sh doctor /path/to/your/repo
+```
+
+`apply` detects your stack (Node, Maven, Gradle, Go, Python), your areas and your agents, and installs with those defaults. It never deletes a file and is safe to run again. Add `--dry-run` to see what it would do.
+
+Then do these steps. `doctor` reports a failure until you finish steps 1 and 2:
+
+1. Set `CONTEXT_LIMIT` in `<your repo>/.agents/config.env` if `doctor` asks for it.
+2. For a Node project, run `npm install && npm run format` once. `apply` adds eslint, prettier and a husky pre-commit but does not run npm.
+3. Commit `.agents/`, `AGENTS.md` and the tool folders.
+4. Open your agent in the repo. You see the welcome.
+
+Prefer to answer questions instead of taking defaults? Open an agent in this folder and run `/setup-agents /path/to/your/repo`. It asks about areas, verification commands, migrations, docs and features.
+
+Every command, script, hook and setting is in the [command reference](docs/commands.md).
+
+## All pieces
 
 | Piece | What it does |
 |---|---|
@@ -18,23 +50,6 @@ Tooling that makes coding agents work the same way in any repository. It install
 | `/technical-writing` | Writing standard for docs, tickets, PRs and commits. |
 
 Everything deterministic is a script. The agent only does what needs judgment.
-
-Every command, script, hook and setting is listed in the [command reference](docs/commands.md).
-
-## Install
-
-1. Open an agent in this folder and run `/setup-agents <path-to-repo>`. It asks what is specific to the project (areas, verification commands, migrations, architecture doc, feature list), then installs and checks.
-2. Without an agent:
-
-```sh
-./install.sh detect <repo>      # writes <repo>/.agents/answers.json with detected defaults
-$EDITOR <repo>/.agents/answers.json
-./install.sh apply <repo> --dry-run
-./install.sh apply <repo>
-./install.sh doctor <repo>
-```
-
-Needs `git` and `jq`. Detected stacks: Node, Maven, Gradle, Go, Python. A repo can have several areas, for example a Java `backend/` and a Node `frontend/`.
 
 ## What is yours and what is the kit's
 
