@@ -106,4 +106,19 @@ echo 'handoff body' | .agents/scripts/handoff.sh save >/dev/null
 expect "handoff round trip" bash -c '.agents/scripts/handoff.sh show | grep -q "handoff body"'
 expect "welcome mentions the handoff" bash -c '.agents/scripts/welcome.sh | grep -q "Handoff saved"'
 
+# single-area repo: the project itself is the frontend (no monorepo)
+S="$T/solo"; mkdir -p "$S" && cd "$S"
+git init -q . && git config user.email t@t && git config user.name Tester
+echo '{"name":"solo","scripts":{"build":"echo b"}}' >package.json
+git add -A && git commit -qm init
+"$KIT/install.sh" detect "$S" >/dev/null
+jq '.contextGuard.limit = 1000' .agents/answers.json >a.tmp && mv a.tmp .agents/answers.json
+"$KIT/install.sh" apply "$S" >/dev/null
+expect "root project gets eslint config" test -f eslint.config.mjs
+expect "root hook runs verify without cd" grep -qx 'npm run verify' .husky/pre-commit
+expect "root prepare is plain husky" jq -e '.scripts.prepare == "husky" and (.scripts.verify | contains("npm run lint"))' package.json
+git config core.hooksPath .husky/_
+expect "doctor passes for a root project" "$KIT/install.sh" doctor "$S"
+cd "$R"
+
 [ "$fails" = 0 ] && echo "all tests passed" || { echo "$fails test(s) failed"; exit 1; }
