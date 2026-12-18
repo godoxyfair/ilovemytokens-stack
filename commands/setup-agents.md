@@ -5,13 +5,22 @@ argument-hint: <path-to-repo>
 
 Install i-love-my-tokens-stack into the repository at `$ARGUMENTS`. If no path is given, ask for it.
 
-`<kit>` is the folder of this kit, the one that holds `install.sh`. You may run from another folder, such as the user's repository: use the full path to `<kit>/install.sh` then. `install.sh` does the mechanical work. You ask the questions and fill what needs judgment. Do not guess an answer. Show what you detected and ask the user to confirm or correct it, one section at a time. Keep each question short.
+`<kit>` is the folder of this kit, the one that holds `install.sh`. You may run from another folder, such as the user's repository: use the full path to `<kit>/install.sh` then. `install.sh` does the mechanical work. You ask the questions and fill what needs judgment. In step-by-step mode do not guess an answer. Show what you detected and ask the user to confirm or correct it, one section at a time. Keep each question short.
 
 ## 1. Detect
 
 Run `<kit>/install.sh detect <repo>`. It writes `<repo>/.agents/answers.json` with detected defaults. Read the file. Do not edit it yet.
 
-## 2. Ask, one section at a time
+## 2. Choose the mode
+
+From `areas` in `answers.json`, say in one line what you found. Name the layout and the stacks: "frontend only (Node)", "backend only (Maven)", or "monorepo: backend (Maven) + frontend (Node)". Then ask:
+
+> Continue step by step, or just do it?
+
+- **Step by step.** Go to section 3.
+- **Just do it.** Go to section 3b. No more questions.
+
+## 3. Ask, one section at a time (step by step)
 
 For each section, show what was detected, then ask. Write the confirmed answer into `answers.json`.
 
@@ -28,13 +37,27 @@ For each section, show what was detected, then ask. Write the confirmed answer i
 
 11. **Lint tooling.** For each Node area, say that the install adds eslint and prettier configs and a husky pre-commit that runs `npm run verify`, only where they are missing. Ask whether to keep it. If not, set `lintTooling` to `false` for that area. Areas of other stacks get a plain git pre-commit instead: say so.
 
-## 3. Preview and install
+## 3b. Just do it
+
+Take every detected default. Fill each gap yourself, so nothing is skipped:
+
+- **Verification.** Keep the detected steps. A Java or Go area with no command keeps the stack default.
+- **Docs.** Keep the detected architecture docs. For an area with none, write a stub `docs/<AREA>_ARCHITECTURE.md` with the headings and the facts you can read from the code, following `.agents/commands/technical-writing.md`. Add it to `docs`.
+- **Feature list.** Set `features.mode` to `map` if a feature list file exists, else keep `create`. Write one row per feature folder, as in section 5, with real entry files, and keep it without asking.
+- **Context limit.** Use the detected value. If there is none, find the model's window yourself as in item 9. If you cannot, use 200000 and 80 percent.
+- **Lint tooling.** Leave `lintTooling` on for Node areas.
+- **Figma.** Leave `figma` off. **Logs.** Leave `ignoreLogs` off.
+- **Agents, instruction file.** Keep the detected ones.
+
+Then run `apply` without the preview, run `npm install && npm run format` in each Node area with lint tooling, fill the feature table as in section 5 without asking, then do sections 6 and 7. In the report, list every value you chose without asking, so the user can change it in `answers.json` and run `<kit>/install.sh update <repo>`.
+
+## 4. Preview and install (step by step)
 
 Run `<kit>/install.sh apply <repo> --dry-run`. Show the list of files. Ask for a yes. Then run `<kit>/install.sh apply <repo>`.
 
 Existing files are never overwritten. Settings files are merged: the user's hooks and permissions stay. `config.env`, `features.md` and `answers.json` belong to the user.
 
-## 4. Fill the feature table
+## 5. Fill the feature table
 
 Open `<repo>/.agents/features.md`. It has a header and no rows.
 
@@ -43,13 +66,13 @@ Open `<repo>/.agents/features.md`. It has a header and no rows.
 
 Show the draft. Ask what to remove, rename or add. Write only what the user confirms. Check every entry file exists.
 
-## 5. Check
+## 6. Check
 
 For each Node area with lint tooling, ask whether to run `npm install && npm run format` there now. The first `npm run verify` fails on unformatted code until `format` has run. Run it only after a yes.
 
 Run `<kit>/install.sh doctor <repo>`. Then in the repo run `.agents/scripts/welcome.sh` and `.agents/scripts/feature.sh <one key>`. Show both outputs.
 
-## 6. Report
+## 7. Report
 
 Say in a few lines: what was installed, which answers were taken from existing files, what is still empty (docs stubs, rows), and how to start each agent. For Kiro: `kiro-cli chat --agent <name>`.
 
