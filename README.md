@@ -42,6 +42,18 @@ Then do these steps. `doctor` reports a failure until you finish steps 1 and 2:
 3. Commit `.agents/`, `AGENTS.md` and the tool folders.
 4. Open your agent in the repo. You see the welcome.
 
+### Review the answers before installing
+
+Use this to change detected areas or verification commands without an agent. `K` is the folder of the kit.
+
+```sh
+K/install.sh detect /path/to/your/repo    # writes .agents/answers.json with detected defaults
+$EDITOR /path/to/your/repo/.agents/answers.json
+K/install.sh apply /path/to/your/repo --dry-run
+K/install.sh apply /path/to/your/repo
+K/install.sh doctor /path/to/your/repo
+```
+
 ### With questions instead of defaults
 
 Clone the kit, open an agent in its folder and run `/setup-agents /path/to/your/repo`. It asks about areas, verification commands, migrations, docs and features.
