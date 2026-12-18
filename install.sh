@@ -66,7 +66,8 @@ steps_for() {
 	st=$(stack_of "$d")
 	case "$st" in
 	node)
-		has() { jq -e --arg s "$1" '.scripts[$s] != null' "$d/package.json" >/dev/null 2>&1; }
+		# a script counts only when it exists and is not the npm placeholder ("no test specified")
+		has() { jq -e --arg s "$1" '(.scripts[$s] // "") | . != "" and (contains("no test specified") | not)' "$d/package.json" >/dev/null 2>&1; }
 		if [ "$check" = 1 ]; then
 			has check && out="check=npm run check"
 		else
@@ -74,6 +75,8 @@ steps_for() {
 		fi
 		for s in lint typecheck test; do has "$s" && out="${out:+$out;}$s=npm run $s"; done
 		if ! has typecheck && has build; then out="${out:+$out;}build=npm run build"; fi
+		# nothing usable yet: the install adds a verify script (lint tooling), so point at it
+		[ -n "$out" ] || out="verify=npm run verify"
 		;;
 	maven)
 		if [ -x "$d/mvnw" ]; then out="build=./mvnw -q verify"; else out="build=mvn -q verify"; fi
@@ -408,9 +411,12 @@ cmd_apply() {
 	[ "$(jq -r '.ignoreLogs' "$answers")" != true ] || gitignore_add ".agents/logs/"
 
 	# 9. JS lint tooling (eslint, prettier, husky pre-commit running `npm run verify`) for node areas
+	# git has one core.hooksPath, so the first area owns husky and its hook runs the others too
+	local owner=""
 	while IFS=$'\t' read -r name path; do
 		[ -n "$name" ] || continue
-		ensure_js_tooling "$name" "$path"
+		[ -n "$owner" ] || owner="$path"
+		ensure_js_tooling "$name" "$path" "$owner"
 	done < <(jq -r '.areas[] | select(.stack == "node" and .lintTooling != false) | [.name, .path] | @tsv' "$answers")
 
 	# 10. git pre-commit for areas husky does not cover (non-Node stacks, or lintTooling off)
@@ -455,9 +461,10 @@ kiro_agent() {
 # Make sure a node area has eslint, prettier and a husky pre-commit hook that runs `npm run verify`.
 # Adds only what is missing; existing configs and scripts win. Does not run npm install.
 ensure_js_tooling() {
-	local name="$1" path="$2" d="$REPO/$2" up="" seg prepare hook pj tmp added=""
+	local name="$1" path="$2" owner="$3" d="$REPO/$2" up="" seg prepare hook pj tmp added="" is_owner=0
 	pj="$d/package.json"
 	[ -f "$pj" ] || return 0
+	[ "$path" = "$owner" ] && is_owner=1
 	has_file() { local g; for g in "$@"; do compgen -G "$d/$g" >/dev/null && return 0; done; return 1; }
 
 	if ! has_file '.prettierrc*' 'prettier.config.*' && ! jq -e '.prettier' "$pj" >/dev/null 2>&1; then
@@ -465,7 +472,7 @@ ensure_js_tooling() {
 	fi
 	has_file '.prettierignore' || { printf 'dist\nbuild\ncoverage\n' | put "$d/.prettierignore"; }
 	if ! has_file 'eslint.config.*' '.eslintrc*' && ! jq -e '.eslintConfig' "$pj" >/dev/null 2>&1; then
-		printf 'import js from "@eslint/js";\n\nexport default [{ ignores: ["dist", "build", "coverage"] }, js.configs.recommended];\n' | put "$d/eslint.config.mjs"
+		printf 'import js from "@eslint/js";\nimport globals from "globals";\n\nexport default [\n\t{ ignores: ["dist", "build", "coverage"] },\n\tjs.configs.recommended,\n\t{ languageOptions: { globals: { ...globals.node, ...globals.browser } } },\n];\n' | put "$d/eslint.config.mjs"
 		added="$added eslint-config"
 	fi
 
@@ -475,30 +482,43 @@ ensure_js_tooling() {
 		for seg in "${segs[@]}"; do up="../$up"; done
 		prepare="cd ${up%/} && husky $path/.husky"
 		hook="cd $path && npm run verify"
+		other='(cd "$(git rev-parse --show-toplevel)/'"$path"'" && npm run verify) || exit 1'
 	else
 		prepare="husky"
 		hook="npm run verify"
+		other='(cd "$(git rev-parse --show-toplevel)" && npm run verify) || exit 1'
 	fi
-	if [ ! -f "$d/.husky/pre-commit" ]; then
-		printf '%s\n' "$hook" | put "$d/.husky/pre-commit"
-		[ "$DRY" = 1 ] || chmod +x "$d/.husky/pre-commit"
-		added="$added husky-pre-commit"
-	elif ! grep -q 'verify' "$d/.husky/pre-commit"; then
-		say "warning: $path/.husky/pre-commit exists and does not run verify. Add: $hook"
+	if [ "$is_owner" = 1 ]; then
+		if [ ! -f "$d/.husky/pre-commit" ]; then
+			printf '%s\n' "$hook" | put "$d/.husky/pre-commit"
+			[ "$DRY" = 1 ] || chmod +x "$d/.husky/pre-commit"
+			added="$added husky-pre-commit"
+		elif ! grep -q 'verify' "$d/.husky/pre-commit"; then
+			say "warning: $path/.husky/pre-commit exists and does not run verify. Add: $hook"
+		fi
+	else
+		# another area owns husky: its hook runs this area's verify too
+		local oh="$REPO/$owner/.husky/pre-commit"
+		if [ "$DRY" = 1 ]; then say "would add $path to the husky hook of $owner"
+		elif [ -f "$oh" ] && ! grep -qF "/$path\" && npm run verify" "$oh"; then printf '%s\n' "$other" >>"$oh"; added="$added husky-hook-of-$owner"; fi
 	fi
 
 	if [ "$DRY" = 1 ]; then say "would add eslint, prettier, husky and the verify script to $path/package.json"; return; fi
 	tmp=$(mktemp)
-	jq --arg prep "$prepare" '
-		.scripts = ({lint: "eslint .", format: "prettier --write .", "format:check": "prettier --check .", prepare: $prep} + (.scripts // {}))
+	jq --arg prep "$prepare" --argjson owner "$is_owner" '
+		def real($s): ((.scripts[$s] // "") | . != "" and (contains("no test specified") | not));
+		.scripts = ({lint: "eslint .", format: "prettier --write .", "format:check": "prettier --check ."} + (.scripts // {}))
+		| (if $owner == 1 then .scripts.prepare = (if (.scripts.prepare // "") == "" or .scripts.prepare == "husky" then $prep else .scripts.prepare end) else . end)
 		| .scripts.verify //= (["npm run format:check", "npm run lint"]
-			+ (if .scripts.typecheck then ["npm run typecheck"] else [] end)
-			+ (if .scripts.test then ["npm run test"] else [] end) | join(" && "))
-		| .devDependencies = ({"@eslint/js": "^9", eslint: "^9", prettier: "^3", husky: "^9"} + (.devDependencies // {}))' "$pj" >"$tmp" \
+			+ (if real("typecheck") then ["npm run typecheck"] else [] end)
+			+ (if real("test") then ["npm run test"] else [] end) | join(" && "))
+		| .devDependencies = ({"@eslint/js": "^9", eslint: "^9", globals: "^15", prettier: "^3"} + (if $owner == 1 then {husky: "^9"} else {} end) + (.devDependencies // {}))' "$pj" >"$tmp" \
 		|| { rm -f "$tmp"; die "cannot update $pj"; }
 	if cmp -s "$tmp" "$pj"; then rm -f "$tmp"; else cat "$tmp" >"$pj"; rm -f "$tmp"; added="$added package.json"; fi
-	jq -e '.scripts.prepare | contains("husky")' "$pj" >/dev/null 2>&1 \
-		|| say "warning: $path/package.json has its own prepare script without husky. Add '$prepare' to it."
+	if [ "$is_owner" = 1 ]; then
+		jq -e '.scripts.prepare | contains("husky")' "$pj" >/dev/null 2>&1 \
+			|| say "warning: $path/package.json has its own prepare script without husky. Add '$prepare' to it."
+	fi
 	[ -z "$added" ] || say "js tooling in $path:$added. Run: (cd $path && npm install && npm run format)"
 }
 
@@ -556,8 +576,9 @@ cmd_doctor() {
 			[ -n "$jname" ] || continue
 			check "$jname: prettier config" bash -c "cd '$repo/$jpath' && { compgen -G '.prettierrc*' || compgen -G 'prettier.config.*' || jq -e .prettier package.json; }"
 			check "$jname: eslint config" bash -c "cd '$repo/$jpath' && { compgen -G 'eslint.config.*' || compgen -G '.eslintrc*' || jq -e .eslintConfig package.json; }"
-			check "$jname: husky pre-commit runs verify" grep -q 'npm run verify' "$repo/$jpath/.husky/pre-commit"
-			check "$jname: npm scripts verify and prepare" jq -e '.scripts.verify and .scripts.prepare' "$repo/$jpath/package.json"
+			check "$jname: npm script verify" jq -e '.scripts.verify' "$repo/$jpath/package.json"
+			pat='^npm run verify'; [ "$jpath" = . ] || pat="$jpath\"? && npm run verify"
+			check "$jname: a husky pre-commit runs its verify" bash -c 'cd "$1" && find . -maxdepth 4 -path "*/.husky/pre-commit" -not -path "*/node_modules/*" | xargs grep -qsE -- "$2"' _ "$repo" "$pat"
 			check "$jname: husky is active (npm install ran)" bash -c "git -C '$repo' config core.hooksPath | grep -q husky"
 		done < <(jq -r '.areas[] | select(.stack == "node" and .lintTooling != false) | [.name, .path] | @tsv' "$A/answers.json")
 	fi

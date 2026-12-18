@@ -139,4 +139,25 @@ expect_not "backend-only: commit blocked when verify fails" git commit -qm no
 expect "backend-only: doctor passes" "$KIT/install.sh" doctor "$B"
 cd "$R"
 
+# two JS areas: one husky owner whose hook runs both; npm placeholder test is skipped
+M="$T/duo"; mkdir -p "$M/client" "$M/server" && cd "$M"
+git init -q . && git config user.email t@t && git config user.name Tester
+echo '{"name":"c","scripts":{"lint":"echo l","prepare":"husky"}}' >client/package.json
+echo '{"name":"s","scripts":{"test":"echo \"Error: no test specified\" && exit 1"}}' >server/package.json
+git add -A && git commit -qm init
+"$KIT/install.sh" detect "$M" >/dev/null
+jq '.contextGuard.limit = 1000' .agents/answers.json >a.tmp && mv a.tmp .agents/answers.json
+expect "npm placeholder test is not a verify step" jq -e '(.areas[] | select(.name == "server") | .verify) == "verify=npm run verify"' .agents/answers.json
+"$KIT/install.sh" apply "$M" >/dev/null
+expect "existing plain husky prepare gets the monorepo form" jq -e '.scripts.prepare == "cd .. && husky client/.husky"' client/package.json
+expect "second area has no husky of its own" bash -c '! test -e server/.husky && jq -e "(.scripts.prepare // null) == null and (.devDependencies | has(\"husky\") | not)" server/package.json'
+expect "owner hook runs both areas" bash -c 'grep -q "cd client && npm run verify" client/.husky/pre-commit && grep -q "/server\" && npm run verify" client/.husky/pre-commit'
+expect "server verify skips the placeholder test" jq -e '.scripts.verify == "npm run format:check && npm run lint"' server/package.json
+expect "eslint config knows node globals" grep -q 'globals.node' server/eslint.config.mjs
+cp client/.husky/pre-commit h.tmp; "$KIT/install.sh" apply "$M" >/dev/null
+expect "owner hook is not duplicated" cmp -s h.tmp client/.husky/pre-commit; rm -f h.tmp
+git config core.hooksPath client/.husky/_
+expect "doctor passes for two JS areas" "$KIT/install.sh" doctor "$M"
+cd "$R"
+
 [ "$fails" = 0 ] && echo "all tests passed" || { echo "$fails test(s) failed"; exit 1; }
