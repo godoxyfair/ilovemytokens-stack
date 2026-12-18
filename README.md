@@ -1,15 +1,15 @@
 # i-love-my-tokens-stack
 
-Drop-in tooling for coding agents (Claude Code, OpenCode, Kiro). The agent stops re-reading your repo, checks its own work, and keeps its state between sessions.
+Drop-in tooling that adapts a repository to work with coding agents (Claude Code, OpenCode, Kiro). The language does not matter. The agent stops re-reading your repo, checks its own work with your own commands, and keeps its state between sessions.
 
 ## Why you want it
 
 - **Fewer tokens.** A session starts with a short welcome. Repo context loads on demand, not all at once.
 - **No broken handoffs to you.** When the agent stops, your lint and tests run on the areas it changed. A failure goes back to the agent, not to you.
-- **No broken commits.** A pre-commit hook runs the same checks: husky for Node, a plain git hook for Java, Go and Python.
+- **No broken commits.** A pre-commit hook runs the same checks, whatever the language.
 - **Work survives a full context.** `/handoff` saves the task state. `/resume` continues it in a new session. A guard warns you before the context fills.
 - **Fewer wrong guesses.** On a new task the agent offers to say first what it understood, its plan and its open questions.
-- **One setup for every agent and every repo layout.** Single project or monorepo.
+- **One setup for every agent and every repo layout.** One project or several areas in one repo (frontend, backend, services).
 
 ## Install in your project
 
@@ -21,7 +21,7 @@ Open your project in Claude Code, OpenCode or Kiro and send this message:
 Install https://github.com/godoxyfair/ilovemytokens-stack into this repo.
 ```
 
-The agent clones the kit outside your project, then follows `commands/setup-agents.md` from it. It names what it found (frontend only, backend only or monorepo, and the stacks) and asks: **step by step, or just do it?**
+The agent clones the kit outside your project, then follows `commands/setup-agents.md` from it. It names what it found (one project or several areas, and the verification command of each) and asks: **step by step, or just do it?**
 
 - **Just do it.** No more questions. It takes the detected defaults, fills every gap (architecture doc stubs, feature table, context limit), installs everything, runs `npm install && npm run format` for Node areas, and lists every value it chose so you can change it.
 - **Step by step.** It shows what it detected and asks you, one section at a time: agents, areas, verification commands, migrations, architecture docs, feature list, instruction file, Figma, context limit, logs and lint tooling. It previews the files and installs after your yes.
@@ -38,12 +38,12 @@ git clone https://github.com/godoxyfair/ilovemytokens-stack "${TMPDIR:-/tmp}/ilo
 "${TMPDIR:-/tmp}/ilovemytokens-stack/install.sh" doctor /path/to/your/repo
 ```
 
-`apply` detects your stack (Node, Maven, Gradle, Go, Python), your areas and your agents, and installs with those defaults. It never deletes a file and is safe to run again. Add `--dry-run` to see what it would do.
+`apply` detects your areas, the command that verifies each one (for example `npm run lint`, `mvn verify`, `go test`, `pytest`) and your agents, and installs with those defaults. It never deletes a file and is safe to run again. Add `--dry-run` to see what it would do.
 
 Then do these steps. `doctor` reports a failure until you finish steps 1 and 2:
 
 1. Set `CONTEXT_LIMIT` in `<your repo>/.agents/config.env` if `doctor` asks for it.
-2. For a Node project, run `npm install && npm run format` once. `apply` adds eslint, prettier and a husky pre-commit but does not run npm.
+2. For a JavaScript area, run `npm install && npm run format` once. `apply` adds eslint, prettier and a husky pre-commit there, and does not run npm.
 3. Commit `.agents/`, `AGENTS.md` and the tool folders.
 4. Open your agent in the repo. You see the welcome.
 
@@ -72,8 +72,8 @@ Every command, script, hook and setting is in the [command reference](docs/comma
 | `/handoff`, `/resume` | Save the state of a task and continue it in another session. |
 | `log.sh` | Per-task log of decisions, misunderstandings and corrections. Suggests a script when the agent improvises the same operation twice. |
 | `verify.sh` | Runs the verification steps of each area. A Stop hook runs it for the areas with changed files and sends a failure back to the agent. |
-| JS lint tooling | For each Node area (`lintTooling` in `answers.json`, default true) `apply` adds what is missing: eslint and prettier configs, a husky `pre-commit` that runs `npm run verify`, and the `verify`, `lint`, `format`, `prepare` scripts and dev dependencies. Existing configs and scripts are kept. Then run `npm install && npm run format` in the area. `doctor` checks it. |
-| Git pre-commit | Areas husky does not cover (Java, Go, Python, or Node with `lintTooling: false`) get a pre-commit that runs `verify.sh <area> --check` when the area has staged changes. It goes into the husky hook when there is one, else into `.git/hooks/pre-commit`. An existing hook is never replaced: the installer prints the line to add. |
+| JS lint tooling | For each JavaScript area (`lintTooling` in `answers.json`, default true) `apply` adds what is missing: eslint and prettier configs, a husky `pre-commit` that runs `npm run verify`, and the `verify`, `lint`, `format`, `prepare` scripts and dev dependencies. Existing configs and scripts are kept. Then run `npm install && npm run format` in the area. `doctor` checks it. |
+| Git pre-commit | Areas husky does not cover (any non-JavaScript area, or a JavaScript one with `lintTooling: false`) get a pre-commit that runs `verify.sh <area> --check` when the area has staged changes. It goes into the husky hook when there is one, else into `.git/hooks/pre-commit`. An existing hook is never replaced: the installer prints the line to add. |
 | `/technical-writing` | Writing standard for docs, tickets, PRs and commits. |
 
 Everything deterministic is a script. The agent only does what needs judgment.

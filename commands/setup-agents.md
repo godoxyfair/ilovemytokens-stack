@@ -13,7 +13,7 @@ Run `<kit>/install.sh detect <repo>`. It writes `<repo>/.agents/answers.json` wi
 
 ## 2. Choose the mode
 
-From `areas` in `answers.json`, say in one line what you found. Name the layout and the stacks: "frontend only (Node)", "backend only (Maven)", or "monorepo: backend (Maven) + frontend (Node)". Then ask:
+From `areas` in `answers.json`, say in one line what you found. Name the layout and the verification command of each area, not the language: "one project, verified by `npm run lint`", or "3 areas: backend (`./mvnw verify`), frontend (`npm run lint`), worker (`go test`)". Then ask:
 
 > Continue step by step, or just do it?
 
