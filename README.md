@@ -13,6 +13,7 @@ Tooling that makes coding agents work the same way in any repository. It install
 | `/handoff`, `/resume` | Save the state of a task and continue it in another session. |
 | `log.sh` | Per-task log of decisions, misunderstandings and corrections. Suggests a script when the agent improvises the same operation twice. |
 | `verify.sh` | Runs the verification steps of each area. A Stop hook runs it for the areas with changed files and sends a failure back to the agent. |
+| JS lint tooling | For each Node area (`lintTooling` in `answers.json`, default true) `apply` adds what is missing: eslint and prettier configs, a husky `pre-commit` that runs `npm run verify`, and the `verify`, `lint`, `format`, `prepare` scripts and dev dependencies. Existing configs and scripts are kept. Then run `npm install && npm run format` in the area. `doctor` checks it. |
 | `/technical-writing` | Writing standard for docs, tickets, PRs and commits. |
 
 Everything deterministic is a script. The agent only does what needs judgment.

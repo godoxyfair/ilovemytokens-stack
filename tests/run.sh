@@ -46,6 +46,17 @@ expect "guard fires only once per session" bash -c "echo '{\"transcript_path\":\
 echo '{"message":{"usage":{"input_tokens":100}}}' >"$tr_"
 expect "guard stays quiet below the percent" bash -c "echo '{\"transcript_path\":\"$tr_\",\"session_id\":\"t2-$$\"}' | .agents/hooks/claude-context-guard.sh"
 
+expect "frontend gets eslint config" test -f frontend/eslint.config.mjs
+expect "frontend gets prettier config" test -f frontend/.prettierrc.json
+expect "husky pre-commit cds into the area and runs verify" grep -qx 'cd frontend && npm run verify' frontend/.husky/pre-commit
+expect "verify script chains the existing scripts" jq -e '.scripts.verify == "npm run format:check && npm run lint && npm run test"' frontend/package.json
+expect "existing lint script kept" jq -e '.scripts.lint == "echo lint" and .scripts.prepare == "cd .. && husky frontend/.husky"' frontend/package.json
+expect "dev dependencies added" jq -e '.devDependencies | has("eslint") and has("prettier") and has("husky")' frontend/package.json
+expect_not "backend gets no js tooling" test -e backend/.husky
+expect_not "doctor fails until npm install activates husky" "$KIT/install.sh" doctor "$R"
+git config core.hooksPath frontend/.husky/_   # what `npm install` does through the prepare script
+cp frontend/package.json p.tmp; "$KIT/install.sh" apply "$R" >/dev/null
+expect "js tooling is idempotent" cmp -s p.tmp frontend/package.json; rm -f p.tmp
 expect "doctor passes" "$KIT/install.sh" doctor "$R"
 expect "existing Stop hook kept" jq -e '[.hooks.Stop[].hooks[].command] | any(. == "echo mine")' backend/.claude/settings.json
 expect "existing permissions kept" jq -e '.permissions.allow == ["Bash(ls)"]' backend/.claude/settings.json

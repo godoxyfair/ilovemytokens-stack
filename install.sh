@@ -118,7 +118,7 @@ cmd_detect() {
 		if [ "$path" = "." ]; then name=$(basename "$repo" | tr -c 'A-Za-z0-9\n' '_'); else name=$(printf '%s' "$path" | tr -c 'A-Za-z0-9\n' '_'); fi
 		areas=$(printf '%s' "$areas" | jq -c --arg n "$name" --arg p "$path" --arg s "$st" \
 			--arg v "$(steps_for "$d" 0)" --arg c "$(steps_for "$d" 1)" \
-			'. + [{name:$n, path:$p, stack:$s, verify:$v, verifyCheck:(if $c == $v then "" else $c end), figma:false}]')
+			'. + [{name:$n, path:$p, stack:$s, verify:$v, verifyCheck:(if $c == $v then "" else $c end), figma:false, lintTooling:($s == "node")}]')
 	done
 
 	# migrations
@@ -407,6 +407,12 @@ cmd_apply() {
 	gitignore_add ".agents/tmp/"
 	[ "$(jq -r '.ignoreLogs' "$answers")" != true ] || gitignore_add ".agents/logs/"
 
+	# 9. JS lint tooling (eslint, prettier, husky pre-commit running `npm run verify`) for node areas
+	while IFS=$'\t' read -r name path; do
+		[ -n "$name" ] || continue
+		ensure_js_tooling "$name" "$path"
+	done < <(jq -r '.areas[] | select(.stack == "node" and .lintTooling != false) | [.name, .path] | @tsv' "$answers")
+
 	say "done. Next: fill .agents/features.md (run /setup-agents), then: $KIT/install.sh doctor $REPO"
 }
 
@@ -441,6 +447,56 @@ kiro_agent() {
 	say "Kiro: start it with: kiro-cli chat --agent $name"
 }
 
+# Make sure a node area has eslint, prettier and a husky pre-commit hook that runs `npm run verify`.
+# Adds only what is missing; existing configs and scripts win. Does not run npm install.
+ensure_js_tooling() {
+	local name="$1" path="$2" d="$REPO/$2" up="" seg prepare hook pj tmp added=""
+	pj="$d/package.json"
+	[ -f "$pj" ] || return 0
+	has_file() { local g; for g in "$@"; do compgen -G "$d/$g" >/dev/null && return 0; done; return 1; }
+
+	if ! has_file '.prettierrc*' 'prettier.config.*' && ! jq -e '.prettier' "$pj" >/dev/null 2>&1; then
+		printf '{\n\t"singleQuote": true\n}\n' | put "$d/.prettierrc.json"; added="$added prettier-config"
+	fi
+	has_file '.prettierignore' || { printf 'dist\nbuild\ncoverage\n' | put "$d/.prettierignore"; }
+	if ! has_file 'eslint.config.*' '.eslintrc*' && ! jq -e '.eslintConfig' "$pj" >/dev/null 2>&1; then
+		printf 'import js from "@eslint/js";\n\nexport default [{ ignores: ["dist", "build", "coverage"] }, js.configs.recommended];\n' | put "$d/eslint.config.mjs"
+		added="$added eslint-config"
+	fi
+
+	# husky: hooks run from the git root, so cd into the area first
+	if [ "$path" != "." ]; then
+		IFS=/ read -ra segs <<<"$path"
+		for seg in "${segs[@]}"; do up="../$up"; done
+		prepare="cd ${up%/} && husky $path/.husky"
+		hook="cd $path && npm run verify"
+	else
+		prepare="husky"
+		hook="npm run verify"
+	fi
+	if [ ! -f "$d/.husky/pre-commit" ]; then
+		printf '%s\n' "$hook" | put "$d/.husky/pre-commit"
+		[ "$DRY" = 1 ] || chmod +x "$d/.husky/pre-commit"
+		added="$added husky-pre-commit"
+	elif ! grep -q 'verify' "$d/.husky/pre-commit"; then
+		say "warning: $path/.husky/pre-commit exists and does not run verify. Add: $hook"
+	fi
+
+	if [ "$DRY" = 1 ]; then say "would add eslint, prettier, husky and the verify script to $path/package.json"; return; fi
+	tmp=$(mktemp)
+	jq --arg prep "$prepare" '
+		.scripts = ({lint: "eslint .", format: "prettier --write .", "format:check": "prettier --check .", prepare: $prep} + (.scripts // {}))
+		| .scripts.verify //= (["npm run format:check", "npm run lint"]
+			+ (if .scripts.typecheck then ["npm run typecheck"] else [] end)
+			+ (if .scripts.test then ["npm run test"] else [] end) | join(" && "))
+		| .devDependencies = ({"@eslint/js": "^9", eslint: "^9", prettier: "^3", husky: "^9"} + (.devDependencies // {}))' "$pj" >"$tmp" \
+		|| { rm -f "$tmp"; die "cannot update $pj"; }
+	if cmp -s "$tmp" "$pj"; then rm -f "$tmp"; else cat "$tmp" >"$pj"; rm -f "$tmp"; added="$added package.json"; fi
+	jq -e '.scripts.prepare | contains("husky")' "$pj" >/dev/null 2>&1 \
+		|| say "warning: $path/package.json has its own prepare script without husky. Add '$prepare' to it."
+	[ -z "$added" ] || say "js tooling in $path:$added. Run: (cd $path && npm install && npm run format)"
+}
+
 # ---------- update / doctor ----------
 
 cmd_update() {
@@ -468,6 +524,17 @@ cmd_doctor() {
 	for name in $(bash -c ". '$A/scripts/lib/config.sh'; area_names"); do
 		check "verification set for area: $name" bash -c ". '$A/scripts/lib/config.sh'; v=\"VERIFY_$name\"; [ -n \"\${!v:-}\" ]"
 	done
+	local jname jpath
+	if [ -f "$A/answers.json" ]; then
+		while IFS=$'\t' read -r jname jpath; do
+			[ -n "$jname" ] || continue
+			check "$jname: prettier config" bash -c "cd '$repo/$jpath' && { compgen -G '.prettierrc*' || compgen -G 'prettier.config.*' || jq -e .prettier package.json; }"
+			check "$jname: eslint config" bash -c "cd '$repo/$jpath' && { compgen -G 'eslint.config.*' || compgen -G '.eslintrc*' || jq -e .eslintConfig package.json; }"
+			check "$jname: husky pre-commit runs verify" grep -q 'npm run verify' "$repo/$jpath/.husky/pre-commit"
+			check "$jname: npm scripts verify and prepare" jq -e '.scripts.verify and .scripts.prepare' "$repo/$jpath/package.json"
+			check "$jname: husky is active (npm install ran)" bash -c "git -C '$repo' config core.hooksPath | grep -q husky"
+		done < <(jq -r '.areas[] | select(.stack == "node" and .lintTooling != false) | [.name, .path] | @tsv' "$A/answers.json")
+	fi
 	check "context guard limit is set (CONTEXT_LIMIT in config.env)" bash -c ". '$A/scripts/lib/config.sh'; [ -n \"\${CONTEXT_LIMIT:-}\" ]"
 	check "task-key.sh runs" "$A/scripts/task-key.sh"
 	check "explain.sh detects a request" bash -c "[ -n \"\$('$A/scripts/explain.sh' 'explain how it works')\" ]"
