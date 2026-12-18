@@ -1,0 +1,22 @@
+# .agents
+
+Reference. Tooling for agents, installed by i-love-my-tokens-stack. Do not edit the files the kit owns. Edit the files marked "yours".
+
+| Path | What | Owner |
+|---|---|---|
+| `config.env` | Areas, verification steps, docs, migrations path. | yours |
+| `features.md` | Feature table: key, area, summary, entry files, docs. | yours |
+| `answers.json` | The choices made at install time. `install.sh update` reads it. | yours |
+| `commands/` | Slash commands: `/feature`, `/restate`, `/handoff`, `/resume`, `/technical-writing`. | kit |
+| `scripts/` | `welcome.sh`, `feature.sh`, `git-context.sh`, `log.sh`, `handoff.sh`, `verify.sh`, `restate.sh`, `explain.sh`, `task-key.sh`. | kit |
+| `hooks/` | Adapters that run the scripts at fixed moments, one per tool. | kit |
+| `logs/<task>/` | `log.tsv` and `handoff.md`, created by the scripts. | generated |
+
+Kit version: see `.kit-version`. Update with `install.sh update <this repo>` from the kit.
+
+## What the hooks do
+
+- **Welcome.** At session start (Claude Code: `SessionStart`; Kiro and OpenCode: appended to the first message).
+- **Restate.** On the first task message the agent asks whether to explain what it understood first.
+- **Plain explanations.** A prompt that asks to explain gets a short, plain answer. Add `подробно`, `in detail` or `[skip-explain]` for the long one.
+- **Verify.** When the agent stops and files in an area changed, `verify.sh --changed` runs. A failure goes back to the agent.
