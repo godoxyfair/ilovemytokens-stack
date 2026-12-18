@@ -11,6 +11,8 @@ Install i-love-my-tokens-stack into the repository at `$ARGUMENTS`. If no path i
 
 Run `<kit>/install.sh detect <repo>`. It writes `<repo>/.agents/answers.json` with detected defaults. Read the file. Do not edit it yet.
 
+Never ask which language a project uses. `detect` reads it from the files (`package.json`, `pom.xml`, `build.gradle`, `go.mod`, `pyproject.toml`). A folder with `package.json` is JavaScript: treat it as the frontend. If `areas` is empty or an area has no `verify`, or the stack is not on that list (Rust, .NET, Ruby, PHP), read the project files and the CI config yourself. Write the area and its verification command into `answers.json`. Ask the user only to confirm the command, never for the language.
+
 ## 2. Choose the mode
 
 From `areas` in `answers.json`, say in one line what you found. Name the layout and the verification command of each area, not the language: "one project, verified by `npm run lint`", or "3 areas: backend (`./mvnw verify`), frontend (`npm run lint`), worker (`go test`)". Then ask:
