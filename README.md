@@ -21,9 +21,9 @@ Open your project in Claude Code, OpenCode or Kiro and send this message:
 Install https://github.com/godoxyfair/ilovemytokens-stack into this repo.
 ```
 
-The agent follows the steps of the manual install below. It clones the kit outside your project, runs `apply` and `doctor`, installs npm packages for Node areas, and asks you only for what it cannot detect, such as the context limit of your model.
+The agent clones the kit outside your project, then follows `commands/setup-agents.md` from it. It shows what it detected and asks you, one section at a time: agents, areas, verification commands, migrations, architecture docs, feature list, instruction file, Figma, context limit, logs and lint tooling. It previews the files, installs after your yes, runs `doctor` and leaves the changes uncommitted.
 
-### By hand
+### By hand, without questions
 
 You need `git` and `jq`. Run from any folder:
 
@@ -53,10 +53,6 @@ K/install.sh apply /path/to/your/repo --dry-run
 K/install.sh apply /path/to/your/repo
 K/install.sh doctor /path/to/your/repo
 ```
-
-### With questions instead of defaults
-
-Clone the kit, open an agent in its folder and run `/setup-agents /path/to/your/repo`. It asks about areas, verification commands, migrations, docs and features.
 
 Every command, script, hook and setting is in the [command reference](docs/commands.md).
 

@@ -5,11 +5,11 @@ argument-hint: <path-to-repo>
 
 Install i-love-my-tokens-stack into the repository at `$ARGUMENTS`. If no path is given, ask for it.
 
-You are in the kit folder. `install.sh` does the mechanical work. You ask the questions and fill what needs judgment. Do not guess an answer. Show what you detected and ask the user to confirm or correct it, one section at a time. Keep each question short.
+`<kit>` is the folder of this kit, the one that holds `install.sh`. You may run from another folder, such as the user's repository: use the full path to `<kit>/install.sh` then. `install.sh` does the mechanical work. You ask the questions and fill what needs judgment. Do not guess an answer. Show what you detected and ask the user to confirm or correct it, one section at a time. Keep each question short.
 
 ## 1. Detect
 
-Run `./install.sh detect <repo>`. It writes `<repo>/.agents/answers.json` with detected defaults. Read the file. Do not edit it yet.
+Run `<kit>/install.sh detect <repo>`. It writes `<repo>/.agents/answers.json` with detected defaults. Read the file. Do not edit it yet.
 
 ## 2. Ask, one section at a time
 
@@ -26,9 +26,11 @@ For each section, show what was detected, then ask. Write the confirmed answer i
 9. **Context limit.** The context guard warns the user and writes a handoff when the context is nearly full. Read `contextGuard` in `answers.json`. If `limit` has a value, show it with `limitSource` and ask to confirm. If `limit` is `null`, first try to find it yourself: the model in use (check your own model name and the agent's settings, such as `model` in `.claude/settings.json` or `limit.context` in the OpenCode config) and the context window in its documentation. Ask the user only if you cannot find it, or if sources disagree. Ask two short questions: "What is the context window of the model the team uses, in tokens?" (for example 200000 or 1000000) and "At what percent should the agent warn and write the handoff?" (default 80). Write them to `contextGuard.limit` and `contextGuard.warnPct`. Kiro has no token data in its hooks, so the guard works in Claude Code and OpenCode only: tell the user this if Kiro is in `agents`. Set `enabled` to `false` only if the user declines.
 10. **Logs.** Should the task logs and handoffs stay out of git? If yes, set `ignoreLogs` to `true`. They may hold quotes from chats.
 
+11. **Lint tooling.** For each Node area, say that the install adds eslint and prettier configs and a husky pre-commit that runs `npm run verify`, only where they are missing. Ask whether to keep it. If not, set `lintTooling` to `false` for that area. Areas of other stacks get a plain git pre-commit instead: say so.
+
 ## 3. Preview and install
 
-Run `./install.sh apply <repo> --dry-run`. Show the list of files. Ask for a yes. Then run `./install.sh apply <repo>`.
+Run `<kit>/install.sh apply <repo> --dry-run`. Show the list of files. Ask for a yes. Then run `<kit>/install.sh apply <repo>`.
 
 Existing files are never overwritten. Settings files are merged: the user's hooks and permissions stay. `config.env`, `features.md` and `answers.json` belong to the user.
 
@@ -43,7 +45,9 @@ Show the draft. Ask what to remove, rename or add. Write only what the user conf
 
 ## 5. Check
 
-Run `./install.sh doctor <repo>`. Then in the repo run `.agents/scripts/welcome.sh` and `.agents/scripts/feature.sh <one key>`. Show both outputs.
+For each Node area with lint tooling, ask whether to run `npm install && npm run format` there now. The first `npm run verify` fails on unformatted code until `format` has run. Run it only after a yes.
+
+Run `<kit>/install.sh doctor <repo>`. Then in the repo run `.agents/scripts/welcome.sh` and `.agents/scripts/feature.sh <one key>`. Show both outputs.
 
 ## 6. Report
 
